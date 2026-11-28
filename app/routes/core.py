@@ -27,7 +27,7 @@ def register_core_routes(app):
     def generate_stream_chatbox():
         data = request.json or {}
         question = data.get('text') or data.get('message') or data.get('question') or ''
-        session_id = data.get('session_id') or data.get('sessionId') or 'default_session'
+        session_id = data.get('session_id') or data.get('sessionId')
         location = data.get('location') or data.get('user_location') or data.get('province')
         if not question:
             return jsonify({"error": "Missing question"}), 400
@@ -56,7 +56,7 @@ def register_core_routes(app):
     def generate_stream_question():
         data = request.json or {}
         prompt = data.get('prompt') or data.get('text') or data.get('message') or data.get('question') or ''
-        session_id = data.get('session_id') or data.get('sessionId') or 'default_session'
+        session_id = data.get('session_id') or data.get('sessionId')
         location = data.get('location') or data.get('user_location') or data.get('province')
         if not prompt:
             return jsonify({"error": "Missing prompt"}), 400
@@ -91,7 +91,7 @@ def register_core_routes(app):
             data = request.json or {}
             session_id = data.get('session_id') or data.get('sessionId')
             enhanced_chatbot.clear_memory(session_id=session_id)
-            return jsonify({"message": "Đã xóa lịch sử hội thoại", "session_id": session_id or "default_session"})
+            return jsonify({"message": "Đã xóa lịch sử hội thoại", "session_id": session_id})
         except Exception as e:
             logger.error(f"Clear history error: {e}")
             return jsonify({"message": "Lỗi khi xóa lịch sử"}), 500
