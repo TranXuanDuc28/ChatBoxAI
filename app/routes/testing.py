@@ -78,16 +78,8 @@ def register_testing_routes(app):
                 "debug_type": debug_type
             }
             if debug_type in ['full', 'memory']:
-                debug_info["memory"] = {
-                    "messages_count": len(enhanced_chatbot.memory.chat_memory.messages),
-                    "messages": [
-                        {
-                            "type": msg.__class__.__name__,
-                            "content": msg.content[:100] + "..." if len(msg.content) > 100 else msg.content
-                        }
-                        for msg in enhanced_chatbot.memory.chat_memory.messages[-5:]
-                    ]
-                }
+                # Chỉ trả số liệu tổng hợp: KHÔNG lộ nội dung hội thoại của bất kỳ phiên nào
+                debug_info["memory"] = {"active_sessions": len(enhanced_chatbot.session_manager.sessions)}
             if debug_type in ['full', 'vector_store']:
                 debug_info["vector_store"] = {
                     "initialized": enhanced_chatbot.vector_store.vectorstore is not None,

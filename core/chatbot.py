@@ -9,6 +9,7 @@ from core.classifier.medical_classifier import MedicalClassifier
 from core.data.web_data_manager import WebDataManager
 from core.llm.gemini import GeminiLLM, GeminiStreamingLLM
 from core.memory.session_manager import SessionMemoryManager
+from core.safety import detect_red_flag, emergency_message, with_disclaimer, split_for_stream
 from core.vector_store.embeddings import SentenceTransformerEmbeddings
 from core.vector_store.enhanced_vector_store import EnhancedVectorStore
 from utils.geo_helper import GeographicResolver, default_geo_resolver
@@ -115,27 +116,9 @@ class EnhancedMedicalChatbot:
         return any(kw in norm for kw in medical_keywords)
 
     def check_emergency(self, message: str) -> Optional[str]:
-        """Kiểm tra dấu hiệu cấp cứu đỏ (Red Flags) để cảnh báo khẩn cấp ngay lập tức."""
-        msg_lower = message.lower()
-        emergency_keywords = [
-            "bất tỉnh", "bat tinh", "ngất xỉu", "ngat xiu", "hôn mê", "hon me",
-            "khó thở dữ dội", "kho tho du doi", "ngưng thở", "ngung tho",
-            "nôn ra máu", "non ra mau", "ho ra máu", "ho ra mau", "xuất huyết",
-            "đau thắt ngực dữ dội", "dau that nguc du doi", "đau ngực lan",
-            "co giật", "co giat", "méo miệng", "meo mieng", "liệt nửa người", "liet nua nguoi",
-            "tai biến", "đột quỵ", "dot quy"
-        ]
-        for kw in emergency_keywords:
-            if kw in msg_lower:
-                return (
-                    f"🚨 **CẢNH BÁO Y TẾ KHẨN CẤP** 🚨\n\n"
-                    f"Triệu chứng bạn vừa mô tả (**{kw}**) là dấu hiệu cảnh báo nguy hiểm cấp tính cần được can thiệp y tế ngay lập tức!\n\n"
-                    f"👉 **HÀNH ĐỘNG NGAY**:\n"
-                    f"1. **Gọi cấp cứu 115** hoặc nhờ người thân đưa bạn đến khoa **Cấp cứu Bệnh viện gần nhất** ngay lập tức.\n"
-                    f"2. Tuyệt đối không tự ý uống thuốc hoặc trì hoãn chờ đợi.\n"
-                    f"3. Giữ bình tĩnh, nằm nghỉ ngơi ở nơi thoáng khí trong khi chờ nhân viên y tế hỗ trợ."
-                )
-        return None
+        """Nhận diện dấu hiệu cấp cứu (red flags); trả về lời cảnh báo ngay, bỏ qua LLM."""
+        label = detect_red_flag(message)
+        return emergency_message(label) if label else None
 
     def check_greeting(self, message: str) -> Optional[str]:
         """Kiểm tra và phản hồi câu chào hỏi thân thiện kèm giới thiệu năng lực hệ thống."""
@@ -385,7 +368,7 @@ THÔNG TIN LỊCH KHÁM THỜI GIAN THỰC CỦA BÁC SĨ (ƯU TIÊN TUYỆT Đ�
         return base_context
 
     # Cập nhật phương thức generate_response để sử dụng smart context, multi-session và fallback
-    def generate_response(self, user_message: str, session_id: Optional[str] = "default_session", location: Optional[str] = None) -> str:
+    def generate_response(self, user_message: str, session_id: Optional[str] = None, location: Optional[str] = None) -> str:
         """
         Tạo phản hồi không streaming với ngữ cảnh thông minh, quản lý phiên và nhận diện vị trí.
         """
@@ -486,14 +469,14 @@ THÔNG TIN LỊCH KHÁM THỜI GIAN THỰC CỦA BÁC SĨ (ƯU TIÊN TUYỆT Đ�
 
             response = self._clean_response_links(response)
 
-            # Cập nhật bộ nhớ trò chuyện của phiên
+            # Cập nhật bộ nhớ trò chuyện của phiên (lưu bản chưa kèm khuyến cáo)
             try:
                 self.session_manager.add_user_message(session_id, user_message)
                 self.session_manager.add_ai_message(session_id, response)
             except Exception as e:
                 logger.warning(f"Memory update error: {e}")
 
-            return response
+            return with_disclaimer(user_message, response)
         except Exception as e:
             logger.error(f"Response generation error: {e}")
             fallback_res = self._fallback_simple_response(user_message)
@@ -501,7 +484,7 @@ THÔNG TIN LỊCH KHÁM THỜI GIAN THỰC CỦA BÁC SĨ (ƯU TIÊN TUYỆT Đ�
             self.session_manager.add_ai_message(session_id, fallback_res)
             return fallback_res
 
-    def generate_streaming_response(self, user_message: str, session_id: Optional[str] = "default_session", location: Optional[str] = None):
+    def generate_streaming_response(self, user_message: str, session_id: Optional[str] = None, location: Optional[str] = None):
         """
         Tạo phản hồi streaming với ngữ cảnh thông minh, quản lý phiên và nhận diện vị trí.
         """
@@ -609,7 +592,11 @@ THÔNG TIN LỊCH KHÁM THỜI GIAN THỰC CỦA BÁC SĨ (ƯU TIÊN TUYỆT Đ�
                 self.session_manager.add_ai_message(session_id, full_response)
             except Exception as e:
                 logger.warning(f"Memory update error: {e}")
-                
+
+            _, tail = split_for_stream(user_message, full_response)
+            if tail:
+                yield tail
+
         except Exception as e:
             logger.error(f"Streaming error: {e}")
             fallback_text = self._fallback_simple_response(user_message)
